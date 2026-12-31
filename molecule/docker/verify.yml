@@ -1,0 +1,45 @@
+---
+# Verify playbook for the docker scenario (what CI runs).
+# NON-EL acceptance: the role must SKIP cleanly on ubuntu containers —
+# converge completes with zero changes (family guards skip every task) and
+# no EPEL artifacts exist on the image.
+- name: Verify epel role no-op behavior (non-EL)
+  hosts: all
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Verify | Display role under test
+      ansible.builtin.debug:
+        var: role_under_test
+
+    - name: Verify | Assert the host is non-EL (scenario sanity)
+      ansible.builtin.assert:
+        that:
+          - ansible_os_family != 'RedHat'
+        fail_msg: "the docker scenario expects a non-EL image (ubuntu)"
+        success_msg: "non-EL host confirmed ({{ ansible_os_family }})"
+
+    - name: Verify | Check for EPEL repo artifacts
+      ansible.builtin.find:
+        paths: /etc/yum.repos.d
+        patterns: "epel*"
+      failed_when: false
+      register: epel_artifacts
+
+    - name: Verify | Assert no EPEL repo files exist
+      ansible.builtin.assert:
+        that:
+          - epel_artifacts.files | default([]) | length == 0
+        fail_msg: "EPEL repo artifacts exist on a non-EL host (the guard leaked!)"
+        success_msg: "no EPEL repo artifacts (role skipped cleanly)"
+
+    - name: Verify | Assert no epel-release package
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Verify | Assert epel-release absent
+      ansible.builtin.assert:
+        that:
+          - "'epel-release' not in ansible_facts.packages"
+        fail_msg: "epel-release installed on a non-EL host (the guard leaked!)"
+        success_msg: "epel-release absent (role no-op confirmed)"

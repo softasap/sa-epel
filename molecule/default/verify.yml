@@ -1,0 +1,74 @@
+---
+# Verify playbook for the default (libvirt) scenario — rocky9, EL family.
+# GOLD proof: EPEL actually DELIVERS packages — a real EPEL-only package
+# (pwgen, verified absent from BaseOS/AppStream) installs and its binary
+# runs.
+- name: Verify epel enablement
+  hosts: all
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Verify | Display role under test
+      ansible.builtin.debug:
+        var: role_under_test
+
+    - name: Verify | Collect package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Verify | Assert epel-release package present
+      ansible.builtin.assert:
+        that:
+          - "'epel-release' in ansible_facts.packages"
+        fail_msg: "epel-release package is not installed"
+        success_msg: "epel-release package is installed"
+
+    - name: Verify | Assert the epel repo exists and is enabled
+      ansible.builtin.command: dnf repoinfo epel
+      changed_when: false
+      register: epel_repoinfo
+      # noqa: command-instead-of-module
+
+    - name: Verify | Show epel repo status
+      ansible.builtin.debug:
+        msg: "{{ epel_repoinfo.stdout_lines | select('match', '^(Repo-name|Repo-status|Repo-baseurl)') | list }}"
+
+    - name: Verify | Assert epel repo enabled
+      ansible.builtin.assert:
+        that:
+          - epel_repoinfo.rc == 0
+          - "'enabled' in epel_repoinfo.stdout"
+        fail_msg: "the epel repo is not enabled"
+        success_msg: "epel repo enabled"
+
+    - name: Verify | GOLD | Install pwgen (EPEL-only package)
+      # pwgen is in EPEL 9 and NOT in BaseOS/AppStream (repodata-verified):
+      # a successful install proves EPEL delivers packages
+      ansible.builtin.dnf:
+        name: pwgen
+        state: present
+      register: pwgen_install
+
+    - name: Verify | Assert pwgen installed from EPEL
+      ansible.builtin.assert:
+        that:
+          - pwgen_install is succeeded
+        fail_msg: "the EPEL-only package pwgen failed to install"
+        success_msg: "pwgen installed from EPEL"
+
+    - name: Verify | GOLD | Run the pwgen binary
+      ansible.builtin.command: pwgen -1
+      changed_when: false
+      register: pwgen_run
+
+    - name: Verify | Assert pwgen binary serves passwords
+      ansible.builtin.assert:
+        that:
+          - pwgen_run.rc == 0
+          - pwgen_run.stdout | trim | length >= 8
+        fail_msg: "the pwgen binary did not produce a password"
+        success_msg: "pwgen binary works (generated: {{ pwgen_run.stdout | trim }})"
+
+    - name: Verify | Report epel-release version
+      ansible.builtin.debug:
+        msg: "epel-release {{ ansible_facts.packages['epel-release'][0].version }}-{{ ansible_facts.packages['epel-release'][0].release }}"
