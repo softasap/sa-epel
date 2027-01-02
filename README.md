@@ -1,71 +1,41 @@
 sa-epel
 =======
 
-[![Build Status](https://travis-ci.com/softasap/sa-epel.svg?branch=master)](https://travis-ci.com/softasap/sa-epel)
+Helper role to install [EPEL](https://docs.fedoraproject.org/en-US/epel/) on
+redhat based systems
 
+[![Build Status](https://github.com/softasap/sa-epel/workflows/CI/badge.svg?event=push)](https://github.com/softasap/sa-epel/actions?query=workflow%3ACI)
+
+Enables EPEL on RHEL-family hosts via the distro's own `epel-release`
+package (from the `extras` repository on EL9 — no manual URL/key dance, and
+no `dnf config-manager` side effects). On non-EL hosts (Debian, Ubuntu,
+Alpine, ...) the role is a guarded no-op: every task is skipped, nothing is
+installed or changed.
+
+The legacy guard (`ansible_distribution in ["CentOS", "RedHat"]`) predated
+Rocky/Alma and silently did nothing on those distributions — the guard is
+now family-based (`ansible_os_family == 'RedHat'`).
 
 Example of usage:
 
 Simple
 
 ```YAML
-
-     - {
-         role: "sa-epel"
-       }
-
-
+  roles:
+    - {
+        role: "sa-epel"
+      }
 ```
 
-Advanced
+Molecule testing
+----------------
 
-```YAML
-
-
-     - {
-         role: "sa-epel"
-       }
-
-
-```
-
-
-
-Usage with ansible galaxy workflow
-----------------------------------
-
-If you installed the `sa-epel` role using the command
-
-
-`
-   ansible-galaxy install softasap.sa-epel
-`
-
-the role will be available in the folder `library/softasap.sa-epel`
-Please adjust the path accordingly.
-
-```YAML
-
-     - {
-         role: "softasap.sa-nginx"
-       }
-
-```
-
-
-
-
-Copyright and license
----------------------
-
-Code is dual licensed under the [BSD 3 clause] (https://opensource.org/licenses/BSD-3-Clause) and the [MIT License] (http://opensource.org/licenses/MIT). Choose the one that suits you best.
-
-Reach us:
-
-Subscribe for roles updates at [FB] (https://www.facebook.com/SoftAsap/)
-
-Join gitter discussion channel at [Gitter](https://gitter.im/softasap)
-
-Discover other roles at  http://www.softasap.com/roles/registry_generated.html
-
-visit our blog at http://www.softasap.com/blog/archive.html 
+Default scenario (libvirt/KVM, local): `make molecule-libvirt`
+(= `MOLECULE_TEST_ROLE=sa-epel poetry run molecule test -s default`) on
+`generic/rocky9`. Acceptance: `dnf repoinfo epel` shows the repo enabled and
+a real EPEL-only package (`pwgen`, absent from BaseOS/AppStream) installs
+and runs — proving EPEL actually delivers packages. Docker scenario (CI):
+`make molecule-docker` — geerlingguy ubuntu2404/ubuntu2604 containers with
+the safe cgroup-v2 recipe; acceptance there is the graceful no-op: converge
+completes with zero changes, no EPEL repo artifacts and no epel-release
+package on the non-EL image.

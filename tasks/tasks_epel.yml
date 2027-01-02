@@ -1,10 +1,22 @@
 ---
+# Enables EPEL on RHEL-family hosts via the distro's own epel-release
+# package (extras repo on EL9 — no manual URL/key dance). NON-EL hosts:
+# every task is family-guarded, so the role is a clean no-op elsewhere
+# (asserted by the docker scenario on ubuntu containers).
+#
+# FIX vs legacy: the guard is ansible_os_family == 'RedHat' — the legacy
+# `ansible_distribution in ["CentOS", "RedHat"]` predated Rocky/Alma and
+# silently did nothing on them.
+
   - name: EPEL | install as package
-    package:
+    ansible.builtin.package:
       name: epel-release
       state: present
-    when: ansible_distribution in [ "CentOS", "RedHat" ]
-    become: yes
-    register: result
-    until: result is succeeded
+    when: ansible_os_family == 'RedHat'
+    become: true
+    register: epel_result
     retries: 3
+    delay: 15
+    until: epel_result is succeeded
+    tags:
+      - epel
